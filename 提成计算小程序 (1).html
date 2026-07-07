@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>满帮一口价提成计算器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#1677ff',
+                        darkBg: '#0f172a',
+                        cardBg: '#1e293b',
+                        textLight: '#e2e8f0',
+                        textMuted: '#94a3b8',
+                        success: '#22c55e',
+                        warn: '#f97316'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .glass {
+                background: rgba(30, 41, 59, 0.7);
+                backdrop-filter: blur(12px);
+                border: 1px solid rgba(255,255,255,0.1);
+            }
+            .input-focus {
+                @apply border-primary/60 ring-2 ring-primary/20 outline-none;
+            }
+            .btn-gradient {
+                background: linear-gradient(135deg, #1677ff 0%, #0050e6 100%);
+            }
+            .btn-orange {
+                background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+            }
+            .btn-green {
+                background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+            }
+            .modal-mask {
+                background: rgba(0,0,0,0.85);
+            }
+        }
+        body {
+            background: radial-gradient(circle at top right, #1a2c4c 0%, #0f172a 100%);
+            min-height: 100vh;
+        }
+    </style>
+</head>
+<body class="text-textLight font-sans p-6 md:p-10 lg:p-16 overflow-hidden">
+    <!-- 登录弹窗遮罩 -->
+    <div id="loginModal" class="fixed inset-0 modal-mask flex items-center justify-center z-50">
+        <div class="glass rounded-2xl p-10 w-full max-w-md shadow-2xl">
+            <h2 class="text-2xl font-bold text-center mb-6">访问验证</h2>
+            <p class="text-textMuted text-center mb-6">请输入访问密码解锁计算器</p>
+            <input 
+                type="password" 
+                id="pwdInput" 
+                placeholder="请输入密码"
+                class="w-full bg-darkBg border border-slate-700 rounded-xl px-5 py-4 text-lg mb-6 transition-all focus:input-focus"
+            >
+            <div id="pwdTip" class="text-red-400 text-sm mb-4 hidden">密码错误，请重新输入</div>
+            <button id="loginBtn" class="w-full btn-gradient py-4 rounded-xl text-lg font-medium hover:opacity-90 transition-all">
+                <i class="fa fa-unlock-alt mr-2"></i>解锁进入
+            </button>
+        </div>
+    </div>
+
+    <!-- 主计算器页面（初始隐藏） -->
+    <div id="mainWrap" class="hidden max-w-7xl mx-auto">
+        <!-- 头部标题 -->
+        <header class="mb-12 text-center">
+            <h1 class="text-[clamp(2rem,4vw,3rem)] font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-cyan-300">
+                <i class="fa fa-calculator mr-3"></i>满帮一口价提成计算器
+            </h1>
+            <p class="text-textMuted mt-3 text-lg">变动分反推自动计算｜默认重点线路｜分段阶梯计价｜自动汇总记录</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <!-- 左侧输入面板 -->
+            <div class="lg:col-span-4 glass rounded-2xl p-8 shadow-xl">
+                <h2 class="text-xl font-semibold mb-6 flex items-center">
+                    <i class="fa fa-pencil-square-o text-primary mr-2"></i>分数录入设置
+                </h2>
+                <div class="space-y-6">
+                    <!-- 反向推算区（优先填写） -->
+                    <div class="border-b border-slate-700 pb-6">
+                        <h3 class="text-base text-orange-300 mb-4">快速反推：变动分 + 最终分</h3>
+                        <div>
+                            <label class="block text-textMuted mb-2">变动增加分数</label>
+                            <input 
+                                type="number" 
+                                id="addScoreInput" 
+                                min="0" 
+                                max="150"
+                                placeholder="本次上涨分数"
+                                class="w-full bg-darkBg border border-slate-700 rounded-xl px-5 py-4 text-lg transition-all focus:input-focus"
+                            >
+                        </div>
+                        <div class="mt-4">
+                            <label class="block text-textMuted mb-2">当前最终分数</label>
+                            <input 
+                                type="number" 
+                                id="revEndScore" 
+                                min="0" 
+                                max="150"
+                                placeholder="当前总分0~150"
+                                class="w-full bg-darkBg border border-slate-700 rounded-xl px-5 py-4 text-lg transition-all focus:input-focus"
+                            >
+                        </div>
+                        <button 
+                            id="calcReverseBtn"
+                            class="w-full btn-orange py-3 rounded-xl mt-4 font-medium hover:opacity-90 transition-all"
+                        >
+                            <i class="fa fa-refresh mr-2"></i>自动反推、填入并计算保存
+                        </button>
+                    </div>
+
+                    <!-- 正向手动输入区 -->
+                    <div class="border-b border-slate-700 pb-6 pt-4">
+                        <h3 class="text-base text-cyan-300 mb-4">手动输入：初始分 → 最终分</h3>
+                        <div>
+                            <label class="block text-textMuted mb-2">初始分数（允许负数）</label>
+                            <input 
+                                type="number" 
+                                id="startScore" 
+                                placeholder="可填写负数，负分0元/分"
+                                class="w-full bg-darkBg border border-slate-700 rounded-xl px-5 py-4 text-lg transition-all focus:input-focus"
+                            >
+                        </div>
+                        <div class="mt-4">
+                            <label class="block text-textMuted mb-2">最终分数</label>
+                            <input 
+                                type="number" 
+                                id="endScore" 
+                                min="0" 
+                                max="150"
+                                placeholder="结算总分0~150"
+                                class="w-full bg-darkBg border border-slate-700 rounded-xl px-5 py-4 text-lg transition-all focus:input-focus"
+                            >
+                        </div>
+                    </div>
+
+                    <!-- 重点线路复选框 默认勾选checked -->
+                    <div class="flex items-center gap-3 py-2">
+                        <input type="checkbox" id="isKeyLine" class="w-5 h-5 accent-warn rounded" checked>
+                        <label for="isKeyLine" class="text-lg">是否重点线路（提成×2）</label>
+                    </div>
+                    <div class="pt-2 space-y-3">
+                        <button 
+                            id="calcBtn"
+                            class="w-full btn-gradient py-4 rounded-xl text-lg font-medium hover:opacity-90 transition-all shadow-lg shadow-primary/30"
+                        >
+                            <i class="fa fa-calculator mr-2"></i>一键计算提成
+                        </button>
+                        <button 
+                            id="clearAllRecordBtn"
+                            class="w-full bg-red-600 py-3 rounded-xl font-medium hover:opacity-90 transition-all"
+                        >
+                            <i class="fa fa-trash mr-2"></i>清空全部记忆记录
+                        </button>
+                    </div>
+                    <div class="mt-4 text-center text-textMuted text-sm">
+                        <p>最终分数区间：0 ~ 150，最终分数不可低于初始分数</p>
+                        <p class="text-yellow-300 mt-1">负分至0分段：0元/分，不计提成</p>
+                        <p class="text-success mt-1">计算完成自动保存记录</p>
+                    </div>
+                </div>
+
+                <!-- 计价规则说明 -->
+                <div class="mt-10 border-t border-slate-700 pt-6">
+                    <h3 class="font-semibold mb-4"><i class="fa fa-list-ul text-primary mr-2"></i>计价阶梯规则</h3>
+                    <ul class="space-y-2 text-textMuted text-sm">
+                        <li class="flex justify-between"><span>负分 ~ 0 分</span><span class="text-white">0 元/分</span></li>
+                        <li class="flex justify-between"><span>0 ~ 40 分</span><span class="text-white">1 元/分</span></li>
+                        <li class="flex justify-between"><span>40 ~ 60 分</span><span class="text-white">3 元/分</span></li>
+                        <li class="flex justify-between"><span>60 ~ 80 分</span><span class="text-white">5 元/分</span></li>
+                        <li class="flex justify-between"><span>80 ~ 100 分</span><span class="text-white">8 元/分</span></li>
+                        <li class="flex justify-between"><span>100 ~ 150 分</span><span class="text-white">10 元/分</span></li>
+                    </ul>
+                    <p class="mt-4 text-xs text-slate-400">跨档位自动分段累加，重点线路全部金额翻倍计算</p>
+                </div>
+            </div>
+
+            <!-- 右侧结果+记忆面板 -->
+            <div class="lg:col-span-8 grid grid-rows-[auto_1fr] gap-8">
+                <!-- 计算结果明细 -->
+                <div class="glass rounded-2xl p-8 shadow-xl">
+                    <h2 class="text-xl font-semibold mb-6 flex items-center">
+                        <i class="fa fa-bar-chart text-primary mr-2"></i>本次计算明细
+                    </h2>
+                    <div id="emptyTip" class="py-16 text-center text-textMuted">
+                        <i class="fa fa-file-text-o text-5xl mb-4 opacity-40"></i>
+                        <p class="text-lg">输入分数后自动计算，展示提成明细并自动保存记录</p>
+                    </div>
+                    <div id="resultWrap" class="hidden">
+                        <!-- 汇总信息 -->
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                            <div class="bg-darkBg rounded-xl p-5 text-center">
+                                <p class="text-textMuted text-sm">新增分数</p>
+                                <p id="addScore" class="text-2xl font-bold text-cyan-400 mt-2">0</p>
+                            </div>
+                            <div class="bg-darkBg rounded-xl p-5 text-center">
+                                <p class="text-textMuted text-sm">原始提成</p>
+                                <p id="originMoney" class="text-2xl font-bold text-white mt-2">¥0.00</p>
+                            </div>
+                            <div class="bg-darkBg rounded-xl p-5 text-center">
+                                <p class="text-textMuted text-sm">重点线路倍数</p>
+                                <p id="multipleText" class="text-2xl font-bold text-warn mt-2">×1</p>
+                            </div>
+                            <div class="bg-darkBg rounded-xl p-5 text-center">
+                                <p class="text-textMuted text-sm">本次最终提成</p>
+                                <p id="totalMoney" class="text-2xl font-bold text-success mt-2">¥0.00</p>
+                            </div>
+                        </div>
+
+                        <!-- 分段明细表格 -->
+                        <h3 class="font-medium mb-3 text-textMuted">分段计价明细（未翻倍）</h3>
+                        <div class="overflow-x-auto rounded-xl bg-darkBg">
+                            <table class="w-full text-sm">
+                                <thead class="border-b border-slate-700">
+                                    <tr class="text-textMuted">
+                                        <th class="px-4 py-3 text-left">分数区间</th>
+                                        <th class="px-4 py-3 text-center">区间单价</th>
+                                        <th class="px-4 py-3 text-center">有效分数</th>
+                                        <th class="px-4 py-3 text-right">该段提成</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="detailTable">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 记忆汇总 列表高度1000px -->
+                <div class="glass rounded-2xl p-8 shadow-xl">
+                    <div class="flex justify-between items-center mb-6">
+                        <!-- 标题已修改为 记忆汇总 -->
+                        <h2 class="text-xl font-semibold flex items-center">
+                            <i class="fa fa-bookmark text-warn mr-2"></i>记忆汇总
+                        </h2>
+                        <div class="bg-darkBg rounded-xl px-6 py-3">
+                            <span class="text-textMuted">累计总金额：</span>
+                            <span id="sumAllRecord" class="text-xl font-bold text-success">¥0.00</span>
+                        </div>
+                    </div>
+                    <div id="recordEmpty" class="py-28 text-center text-textMuted">
+                        <i class="fa fa-history text-4xl mb-3 opacity-40"></i>
+                        <p>暂无保存记录，计算后自动存入列表</p>
+                    </div>
+                    <div id="recordListWrap" class="hidden max-h-[1000px] overflow-y-auto pr-2">
+                        <div id="recordList" class="space-y-3"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 底部版权&归属声明 -->
+        <footer class="mt-12 text-center text-textMuted text-sm space-y-2">
+            <p>满帮一口价提成计算器 © 2026 分段阶梯计价工具</p>
+            <p class="text-orange-300">本工具最终解释权归曾皓衍所有</p>
+        </footer>
+    </div>
+
+    <script>
+        // 登录密码
+        const correctPwd = "1234";
+        const loginModal = document.getElementById("loginModal");
+        const mainWrap = document.getElementById("mainWrap");
+        const pwdInput = document.getElementById("pwdInput");
+        const loginBtn = document.getElementById("loginBtn");
+        const pwdTip = document.getElementById("pwdTip");
+
+        // 登录逻辑
+        loginBtn.addEventListener("click", doLogin);
+        pwdInput.addEventListener("keydown", e => {
+            if(e.key === "Enter") doLogin();
+        })
+        function doLogin(){
+            const val = pwdInput.value.trim();
+            if(val === correctPwd){
+                loginModal.classList.add("hidden");
+                mainWrap.classList.remove("hidden");
+                document.body.classList.remove("overflow-hidden");
+            }else{
+                pwdTip.classList.remove("hidden");
+                pwdInput.value = "";
+                pwdInput.focus();
+            }
+        }
+
+        // 阶梯配置：上限分数、单价
+        const tierList = [
+            { max: 0, price: 0 },
+            { max: 40, price: 1 },
+            { max: 60, price: 3 },
+            { max: 80, price: 5 },
+            { max: 100, price: 8 },
+            { max: 150, price: 10 }
+        ];
+
+        // 正向手动输入DOM
+        const startInput = document.getElementById('startScore');
+        const endInput = document.getElementById('endScore');
+        const isKeyLineCheck = document.getElementById('isKeyLine');
+        const calcBtn = document.getElementById('calcBtn');
+        const clearAllRecordBtn = document.getElementById('clearAllRecordBtn');
+
+        // 反向推算DOM
+        const addScoreInput = document.getElementById('addScoreInput');
+        const revEndScore = document.getElementById('revEndScore');
+        const calcReverseBtn = document.getElementById('calcReverseBtn');
+
+        // 结果展示DOM
+        const emptyTip = document.getElementById('emptyTip');
+        const resultWrap = document.getElementById('resultWrap');
+        const addScoreEl = document.getElementById('addScore');
+        const originMoneyEl = document.getElementById('originMoney');
+        const multipleTextEl = document.getElementById('multipleText');
+        const totalMoneyEl = document.getElementById('totalMoney');
+        const detailTable = document.getElementById('detailTable');
+
+        // 记忆列表DOM
+        const recordEmpty = document.getElementById('recordEmpty');
+        const recordListWrap = document.getElementById('recordListWrap');
+        const recordList = document.getElementById('recordList');
+        const sumAllRecordEl = document.getElementById('sumAllRecord');
+
+        // 本地存储记忆记录
+        let recordData = JSON.parse(localStorage.getItem('calcRecord')) || [];
+        renderRecordList();
+
+        // 当前计算缓存
+        let currentCalcResult = null;
+
+        // 绑定事件
+        calcBtn.addEventListener('click', calcTotal);
+        calcReverseBtn.addEventListener('click', calcReverseStart);
+        clearAllRecordBtn.addEventListener('click', clearAllRecord);
+        [startInput, endInput].forEach(input => {
+            input.addEventListener('keydown', e => e.key === 'Enter' && calcTotal());
+        })
+
+        // 反向推算初始分数，回填后自动计算
+        function calcReverseStart() {
+            const addNum = Number(addScoreInput.value);
+            const finalNum = Number(revEndScore.value);
+            if(isNaN(addNum) || isNaN(finalNum) || addNum < 0 || finalNum < 0 || addNum > 150 || finalNum > 150){
+                alert("变动分数、最终分数请输入0~150有效数字！");
+                return;
+            }
+            const startVal = finalNum - addNum;
+            // 自动回填到下方正向输入框（允许负数）
+            startInput.value = startVal;
+            endInput.value = finalNum;
+            // 回填完成直接自动计算提成（自动保存）
+            calcTotal();
+        }
+
+        // 正向分段计算提成，计算完成自动保存记录
+        function calcTotal() {
+            const start = Number(startInput.value);
+            const end = Number(endInput.value);
+            const isKey = isKeyLineCheck.checked;
+
+            // 输入校验
+            if (isNaN(start) || isNaN(end) || end < 0 || end > 150) {
+                alert('最终分数必须是0~150之间有效数字！初始分数允许负数');
+                return;
+            }
+            if (end < start) {
+                alert('最终分数不能小于初始分数！');
+                resultWrap.classList.add('hidden');
+                emptyTip.classList.remove('hidden');
+                currentCalcResult = null;
+                return;
+            }
+            if (start === end) {
+                alert('初始分数与最终分数相同，无提成！');
+                resultWrap.classList.add('hidden');
+                emptyTip.classList.remove('hidden');
+                currentCalcResult = null;
+                return;
+            }
+
+            const addTotal = end - start;
+            let originTotal = 0;
+            const detailRows = [];
+            let prevPoint = start;
+
+            // 分段计算原始金额（包含负分0元区间）
+            for (let tier of tierList) {
+                const tierMax = tier.max;
+                const price = tier.price;
+                if (prevPoint >= tierMax) continue;
+
+                const segEnd = Math.min(tierMax, end);
+                if (prevPoint >= segEnd) continue;
+
+                const segScore = segEnd - prevPoint;
+                const segMoney = segScore * price;
+                originTotal += segMoney;
+
+                detailRows.push({
+                    range: `${prevPoint} ~ ${segEnd} 分`,
+                    price: price,
+                    score: segScore,
+                    money: segMoney
+                })
+
+                prevPoint = segEnd;
+                if (prevPoint >= end) break;
+            }
+
+            // 重点线路翻倍
+            const multiple = isKey ? 2 : 1;
+            const finalTotal = originTotal * multiple;
+
+            // 缓存本次计算结果用于保存记录
+            currentCalcResult = {
+                start,
+                end,
+                addTotal,
+                originTotal,
+                multiple,
+                finalTotal,
+                isKey
+            };
+
+            // 渲染计算结果面板
+            emptyTip.classList.add('hidden');
+            resultWrap.classList.remove('hidden');
+            addScoreEl.textContent = addTotal;
+            originMoneyEl.textContent = `¥${originTotal.toFixed(2)}`;
+            multipleTextEl.textContent = `×${multiple}`;
+            totalMoneyEl.textContent = `¥${finalTotal.toFixed(2)}`;
+
+            // 渲染分段明细表格
+            detailTable.innerHTML = '';
+            detailRows.forEach(row => {
+                const tr = document.createElement('tr');
+                tr.className = 'border-b border-slate-800 hover:bg-slate-800/50';
+                tr.innerHTML = `
+                    <td class="px-4 py-3">${row.range}</td>
+                    <td class="px-4 py-3 text-center">${row.price} 元/分</td>
+                    <td class="px-4 py-3 text-center">${row.score} 分</td>
+                    <td class="px-4 py-3 text-right text-cyan-400">¥${row.money.toFixed(2)}</td>
+                `;
+                detailTable.appendChild(tr);
+            })
+
+            // 计算完成自动存入记忆列表
+            autoSaveRecord();
+        }
+
+        // 自动保存记录函数
+        function autoSaveRecord() {
+            if (!currentCalcResult) return;
+            recordData.push(currentCalcResult);
+            localStorage.setItem('calcRecord', JSON.stringify(recordData));
+            renderRecordList();
+        }
+
+        // 清空全部记忆记录
+        function clearAllRecord() {
+            if (recordData.length === 0) {
+                alert('暂无记录可清空');
+                return;
+            }
+            if (!confirm('确定要删除全部记忆记录吗？删除后无法恢复！')) return;
+            recordData = [];
+            localStorage.setItem('calcRecord', JSON.stringify(recordData));
+            renderRecordList();
+        }
+
+        // 渲染记忆列表并计算累计总金额
+        function renderRecordList() {
+            if (recordData.length === 0) {
+                recordEmpty.classList.remove('hidden');
+                recordListWrap.classList.add('hidden');
+                sumAllRecordEl.textContent = '¥0.00';
+                return;
+            }
+            recordEmpty.classList.add('hidden');
+            recordListWrap.classList.remove('hidden');
+            recordList.innerHTML = '';
+
+            let sumAll = 0;
+            recordData.forEach((item, index) => {
+                sumAll += item.finalTotal;
+                const div = document.createElement('div');
+                div.className = 'bg-darkBg rounded-xl p-4 flex justify-between items-center';
+                div.innerHTML = `
+                    <div>
+                        <p class="text-sm text-textMuted">${item.start}分 → ${item.end}分 ${item.isKey ? '<span class="text-warn">【重点线路双倍】</span>' : ''}</p>
+                        <p class="text-lg mt-1">原始¥${item.originTotal.toFixed(2)} ×${item.multiple} = <span class="text-success font-bold">¥${item.finalTotal.toFixed(2)}</span></p>
+                    </div>
+                    <button data-index="${index}" class="del-btn text-red-400 hover:text-red-300 text-lg">
+                        <i class="fa fa-times-circle"></i>
+                    </button>
+                `;
+                recordList.appendChild(div);
+            });
+            sumAllRecordEl.textContent = `¥${sumAll.toFixed(2)}`;
+
+            // 单条删除事件
+            document.querySelectorAll('.del-btn').forEach(btn => {
+                btn.onclick = function () {
+                    const idx = Number(this.dataset.index);
+                    recordData.splice(idx, 1);
+                    localStorage.setItem('calcRecord', JSON.stringify(recordData));
+                    renderRecordList();
+                }
+            })
+        }
+    </script>
+</body>
+</html>
